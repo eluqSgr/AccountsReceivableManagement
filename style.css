@@ -41,12 +41,13 @@ button { width: 100%; padding: 12px; background-color: #007bff; color: white; bo
 
 /* --- 表示月の選択（◀ 2026年12月 ▶） --- */
 .month-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 20px; }
-.month-arrow { width: 50px; height: 44px; margin-top: 0; padding: 0; background: none; color: #000; font-size: 28px; }
+.month-arrow { width: 56px; height: 44px; margin-top: 0; padding: 0; background: #fff; color: #000; border: 2px solid #12303f; border-radius: 0; font-size: 24px; flex: none; }
+.month-arrow:active { background: #e6eef2; }
 .month-picker {
     position: relative;
-    width: 190px;
+    width: 170px;
     flex: none;
-    height: 48px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
