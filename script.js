@@ -44,8 +44,26 @@ function authErrorMessage(e) {
     }
 }
 
-function setAuthError(msg) {
-    document.getElementById('auth-error').innerText = msg;
+function setAuthError(msg, id = 'auth-error') {
+    document.getElementById(id).innerText = msg;
+}
+
+// ログイン画面・新規登録画面の入力内容とエラー表示を空にする
+function clearAuthForms() {
+    ['login-email', 'login-password', 'signup-email', 'signup-password', 'signup-password2']
+        .forEach(id => { document.getElementById(id).value = ''; });
+    setAuthError('', 'auth-error');
+    setAuthError('', 'signup-error');
+}
+
+function showSignupPage() {
+    clearAuthForms();
+    showPage('signup-page');
+}
+
+function showLoginPage() {
+    clearAuthForms();
+    showPage('login-page');
 }
 
 async function doLogin() {
@@ -61,14 +79,21 @@ async function doLogin() {
 }
 
 async function doSignup() {
-    const email = document.getElementById('login-email').value.trim();
-    const password = document.getElementById('login-password').value;
-    setAuthError('');
+    const email = document.getElementById('signup-email').value.trim();
+    const password = document.getElementById('signup-password').value;
+    const password2 = document.getElementById('signup-password2').value;
+    setAuthError('', 'signup-error');
+
+    if (!email) return setAuthError('メールアドレスを入力してください。', 'signup-error');
+    if (!password) return setAuthError('パスワードを入力してください。', 'signup-error');
+    if (password !== password2) return setAuthError('パスワードが一致しません。', 'signup-error');
+
     try {
+        // 同じメールアドレスが既に登録されている場合は auth/email-already-in-use で登録できない
         await createUserWithEmailAndPassword(auth, email, password);
-        document.getElementById('login-password').value = '';
+        // 登録に成功すると自動でログインされ、顧客リスト画面に移動する
     } catch (e) {
-        setAuthError(authErrorMessage(e));
+        setAuthError(authErrorMessage(e), 'signup-error');
     }
 }
 
@@ -82,11 +107,13 @@ onAuthStateChanged(auth, (user) => {
     currentUser = user;
     currentCustomerId = null;
     if (user) {
+        clearAuthForms();
         showPage('index-page');
-        updateMigrateButton();
         renderCustomerList();
     } else {
+        // ログアウト後は入力欄を空にしてログイン画面へ
         document.getElementById('customer-list').innerHTML = '';
+        clearAuthForms();
         showPage('login-page');
     }
 });
@@ -329,78 +356,9 @@ async function deleteMishuRecord(id) {
     } catch (e) { handleError(e); }
 }
 
-// ---------- この端末の既存データ（IndexedDB）をクラウドへ移行 ----------
-function migratedKey() { return 'migrated_' + currentUser.uid; }
-
-function updateMigrateButton() {
-    const btn = document.getElementById('migrate-btn');
-    let done = false;
-    try { done = !!localStorage.getItem(migratedKey()); } catch (e) {}
-    btn.style.display = done ? 'none' : 'block';
-}
-
-function readLocalDb() {
-    return new Promise((resolve, reject) => {
-        let notExist = false;
-        const req = indexedDB.open("MishuManagementDB");
-        req.onupgradeneeded = () => { notExist = true; req.transaction.abort(); }; // 旧DBが無い場合は作らない
-        req.onerror = () => { notExist ? resolve({ customers: [], records: [] }) : reject(req.error); };
-        req.onsuccess = () => {
-            const ldb = req.result;
-            if (!ldb.objectStoreNames.contains("customers") || !ldb.objectStoreNames.contains("mishuData")) {
-                ldb.close();
-                return resolve({ customers: [], records: [] });
-            }
-            const out = { customers: [], records: [] };
-            const tx = ldb.transaction(["customers", "mishuData"], "readonly");
-            tx.objectStore("customers").getAll().onsuccess = (e) => { out.customers = e.target.result; };
-            tx.objectStore("mishuData").getAll().onsuccess = (e) => { out.records = e.target.result; };
-            tx.oncomplete = () => { ldb.close(); resolve(out); };
-            tx.onerror = () => { ldb.close(); reject(tx.error); };
-        };
-    });
-}
-
-async function migrateLocalData() {
-    try {
-        const { customers, records } = await readLocalDb();
-        if (customers.length === 0) {
-            alert("この端末に移行できるデータはありませんでした。");
-            return;
-        }
-        if (!confirm(`この端末の顧客${customers.length}件・データ${records.length}件をクラウドに移行します。\n※2回実行すると重複して登録されます。よろしいですか？`)) return;
-
-        const idMap = {}; // 旧ID → 新ID
-        for (const c of customers) {
-            const ref = await addDoc(userCol("customers"), { name: c.name, createdAt: Date.now() + c.id });
-            idMap[c.id] = ref.id;
-        }
-
-        const valid = records.filter(r => idMap[r.customerId]);
-        for (let i = 0; i < valid.length; i += 400) {
-            const batch = writeBatch(db);
-            valid.slice(i, i + 400).forEach(r => {
-                batch.set(doc(userCol("mishuData")), {
-                    customerId: idMap[r.customerId],
-                    date: r.date,
-                    type: r.type,
-                    amount: r.amount,
-                    checked: !!r.checked
-                });
-            });
-            await batch.commit();
-        }
-
-        try { localStorage.setItem(migratedKey(), '1'); } catch (e) {}
-        updateMigrateButton();
-        renderCustomerList();
-        alert("移行が完了しました。");
-    } catch (e) { handleError(e); }
-}
-
 // HTMLの onclick="..." から呼べるように公開
 Object.assign(window, {
-    doLogin, doSignup, doLogout, migrateLocalData,
+    doLogin, doSignup, doLogout, showSignupPage, showLoginPage,
     showIndex, showDetailPage, showListPage,
     addCustomer, addMishuData, switchTab,
     changeMonth, openMonthPicker, onMonthInputChange,
