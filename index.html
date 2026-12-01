@@ -13,6 +13,16 @@
 </head>
 <body>
 
+<!-- 読み込み中（ログイン状態が分かると自動で消える） -->
+<div id="loading" style="padding: 40px 20px; text-align: center; color: #666;">読み込み中...</div>
+<script>
+    // script.js が読み込めなかったときのメッセージ
+    function showLoadError() {
+        document.getElementById('loading').innerHTML =
+            '読み込みに失敗しました。<br>index.html をダブルクリックで直接開かず、公開したURL（GitHub Pages）か、ローカルサーバー経由で開いてください。';
+    }
+</script>
+
 <!-- 0. ログイン画面 -->
 <div id="login-page" class="page">
     <header>
@@ -120,6 +130,6 @@
     </div>
 </div>
 
-<script type="module" src="script.js"></script>
+<script type="module" src="script.js" onerror="showLoadError()"></script>
 </body>
 </html>

@@ -144,6 +144,8 @@ function onMonthInputChange() {
 
 // ---------- 画面切り替え ----------
 function showPage(pageId) {
+    const loading = document.getElementById('loading');
+    if (loading) loading.style.display = 'none';
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById(pageId).classList.add('active');
     window.scrollTo(0, 0);
