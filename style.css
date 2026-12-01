@@ -36,6 +36,35 @@ input[type="month"] {
 
 button { width: 100%; padding: 12px; background-color: #007bff; color: white; border: none; border-radius: 4px; font-size: 16px; margin-top: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
+/* 画面遷移用ボタン（登録画面 → 表示画面） */
+.nav-btn { background-color: #28a745; margin-top: 0; padding: 14px; font-weight: bold; }
+
+/* --- 表示月の選択（◀ 2026年12月 ▶） --- */
+.month-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 20px; }
+.month-arrow { width: 50px; height: 44px; margin-top: 0; padding: 0; background: none; color: #000; font-size: 28px; }
+.month-picker {
+    position: relative;
+    width: 190px;
+    flex: none;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border: 2px solid #12303f;
+    font-size: 20px;
+}
+/* 透明な月入力を枠全体に重ね、タップでカレンダーを開く */
+.month-picker input[type="month"] {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    margin: 0; padding: 0;
+    border: none;
+    opacity: 0;
+    cursor: pointer;
+}
+
 .summary-box { background: #fff; padding: 10px; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .summary-box .balance { font-weight: bold; color: #d9534f; font-size: 18px; border-top: 1px solid #eee; padding-top: 5px; width: 100%; }
 
@@ -44,8 +73,8 @@ button { width: 100%; padding: 12px; background-color: #007bff; color: white; bo
 .tab-btn.active { background-color: #fff; color: #007bff; font-weight: bold; border-bottom: 3px solid #007bff; }
 
 .list-item { background: #fff; margin-bottom: 1px; display: flex; align-items: center; min-height: 60px; }
-.customer-btn { flex-grow: 1; text-align: left; padding: 0 25px; font-size: 18px; background: none; border: none; color: #333; height: 60px; cursor: pointer; }
-.delete-btn { width: 60px; height: 35px; background-color: #ff4d4d; color: white; border: none; border-radius: 4px; font-size: 12px; margin-right: 5px; flex-shrink: 0; }
+.customer-btn { flex-grow: 1; text-align: left; padding: 0 25px; font-size: 18px; background: none; border: none; color: #333; height: 60px; cursor: pointer; margin-top: 0; width: auto; }
+.delete-btn { width: 60px; height: 35px; background-color: #ff4d4d; color: white; border: none; border-radius: 4px; font-size: 12px; margin-right: 5px; margin-top: 0; padding: 0; flex-shrink: 0; }
 
 .page { display: none; }
 .active { display: block; }

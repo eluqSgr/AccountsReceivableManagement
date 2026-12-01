@@ -9,10 +9,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="未収管理">
-    <link rel="apple-touch-icon" href="icon.png"> </head>
+    <link rel="apple-touch-icon" href="icon.png">
 </head>
 <body>
 
+<!-- 1. 顧客リスト画面 -->
 <div id="index-page" class="page active">
     <header>
         <h1>顧客リスト</h1>
@@ -26,18 +27,19 @@
     </div>
 </div>
 
+<!-- 2. 登録画面 -->
 <div id="detail-page" class="page">
     <header>
-        <h1 id="detail-title">顧客詳細</h1>
+        <h1 class="customer-title">顧客詳細</h1>
         <div class="summary-box">
-            <div>総売上累計: <span id="total-sale">¥0</span></div>
-            <div>回収済み累計: <span id="total-collect">¥0</span></div>
-            <div class="balance">現在の未収残高: <span id="total-balance">¥0</span></div>
+            <div>総売上累計: <span class="total-sale">¥0</span></div>
+            <div>回収済み累計: <span class="total-collect">¥0</span></div>
+            <div class="balance">現在の未収残高: <span class="total-balance">¥0</span></div>
         </div>
     </header>
     <div class="container">
-        <a href="#" class="back-link" onclick="showIndex()">← 顧客リストへ戻る</a>
-        
+        <a href="#" class="back-link" onclick="showIndex(); return false;">← 顧客リストへ戻る</a>
+
         <div class="input-group">
             <label>日付</label>
             <input type="date" id="mishu-date">
@@ -49,12 +51,33 @@
             <label>金額</label>
             <input type="number" id="mishu-amount" placeholder="金額を入力">
             <button onclick="addMishuData()">データを登録</button>
+        </div>
 
-        </div class="input-group">
-            <label>表示月を選択</label>
-            <input type="month" id="view-month" onchange="renderMishuList()">
-        <div>
+        <button class="nav-btn" onclick="showListPage()">登録データを表示する →</button>
+    </div>
+</div>
 
+<!-- 3. 表示画面 -->
+<div id="list-page" class="page">
+    <header>
+        <h1 class="customer-title">顧客詳細</h1>
+        <div class="summary-box">
+            <div>総売上累計: <span class="total-sale">¥0</span></div>
+            <div>回収済み累計: <span class="total-collect">¥0</span></div>
+            <div class="balance">現在の未収残高: <span class="total-balance">¥0</span></div>
+        </div>
+    </header>
+    <div class="container">
+        <a href="#" class="back-link" onclick="showDetailPage(); return false;">← 登録画面へ戻る</a>
+
+        <div class="month-nav">
+            <button class="month-arrow" onclick="changeMonth(-1)" aria-label="先月">◀</button>
+            <div class="month-picker">
+                <span id="month-label">----年--月</span>
+                <!-- タップするとカレンダー（月選択）が開く。透明にして枠全体に重ねている -->
+                <input type="month" id="view-month" onclick="openMonthPicker()" onchange="onMonthInputChange()">
+            </div>
+            <button class="month-arrow" onclick="changeMonth(1)" aria-label="来月">▶</button>
         </div>
 
         <div class="tab-menu">
