@@ -14,7 +14,7 @@
 <body>
 
 <!-- 読み込み中（ログイン状態が分かると自動で消える） -->
-<div id="loading" style="padding: 40px 20px; text-align: center; color: #666;">読み込み中...</div>
+<div id="loading" style="padding: 40px 20px; text-align: center; color: #666;">読み込み中...（index v3）</div>
 <script>
     // script.js が読み込めなかったときのメッセージ
     function showLoadError() {
@@ -130,6 +130,6 @@
     </div>
 </div>
 
-<script type="module" src="script.js" onerror="showLoadError()"></script>
+<script type="module" src="script.js?v=3" onerror="showLoadError()"></script>
 </body>
 </html>
