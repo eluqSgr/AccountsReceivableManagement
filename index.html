@@ -13,8 +13,26 @@
 </head>
 <body>
 
+<!-- 0. ログイン画面 -->
+<div id="login-page" class="page">
+    <header>
+        <h1>ログイン</h1>
+    </header>
+    <div class="container">
+        <div class="input-group">
+            <label>メールアドレス</label>
+            <input type="email" id="login-email" autocomplete="username" placeholder="example@mail.com">
+            <label>パスワード（6文字以上）</label>
+            <input type="password" id="login-password" autocomplete="current-password" placeholder="パスワード">
+            <button onclick="doLogin()">ログイン</button>
+            <button class="sub-btn" onclick="doSignup()">新規登録</button>
+            <div id="auth-error" class="error-text"></div>
+        </div>
+    </div>
+</div>
+
 <!-- 1. 顧客リスト画面 -->
-<div id="index-page" class="page active">
+<div id="index-page" class="page">
     <header>
         <h1>顧客リスト</h1>
     </header>
@@ -24,6 +42,9 @@
             <button onclick="addCustomer()">顧客を追加</button>
         </div>
         <div id="customer-list"></div>
+
+        <button id="migrate-btn" class="sub-btn" style="display:none; margin-top:25px;" onclick="migrateLocalData()">この端末の既存データをクラウドへ移行</button>
+        <button class="sub-btn" style="margin-top:15px;" onclick="doLogout()">ログアウト</button>
     </div>
 </div>
 
@@ -99,6 +120,6 @@
     </div>
 </div>
 
-<script src="script.js"></script>
+<script type="module" src="script.js"></script>
 </body>
 </html>

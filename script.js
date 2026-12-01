@@ -1,29 +1,103 @@
-// script.js
-let db;
+// script.js (Firebase版)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
+import {
+    getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+    createUserWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import {
+    getFirestore, collection, doc, addDoc, getDocs, deleteDoc, updateDoc,
+    query, where, writeBatch
+} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let currentUser = null;
 let currentCustomerId = null;
 let currentTab = 'sale';
 
-const request = indexedDB.open("MishuManagementDB", 2);
+// データの保存場所: users/{ユーザーID}/customers, users/{ユーザーID}/mishuData
+const userCol = (name) => collection(db, "users", currentUser.uid, name);
+const userDoc = (name, id) => doc(db, "users", currentUser.uid, name, id);
 
-request.onupgradeneeded = (event) => {
-    db = event.target.result;
-    if (!db.objectStoreNames.contains("customers")) {
-        db.createObjectStore("customers", { keyPath: "id", autoIncrement: true });
-    }
-    if (!db.objectStoreNames.contains("mishuData")) {
-        const mishuStore = db.createObjectStore("mishuData", { keyPath: "id", autoIncrement: true });
-        mishuStore.createIndex("customerId", "customerId", { unique: false });
-    }
-};
+function handleError(e) {
+    console.error(e);
+    alert("通信エラーが発生しました。ネットワークを確認してもう一度お試しください。");
+}
 
-request.onsuccess = (event) => {
-    db = event.target.result;
+// ---------- ログイン / 新規登録 / ログアウト ----------
+function authErrorMessage(e) {
+    switch (e.code) {
+        case 'auth/invalid-email': return 'メールアドレスの形式が正しくありません。';
+        case 'auth/missing-password': return 'パスワードを入力してください。';
+        case 'auth/weak-password': return 'パスワードは6文字以上にしてください。';
+        case 'auth/email-already-in-use': return 'このメールアドレスは既に登録されています。';
+        case 'auth/invalid-credential':
+        case 'auth/user-not-found':
+        case 'auth/wrong-password': return 'メールアドレスまたはパスワードが違います。';
+        case 'auth/too-many-requests': return '試行回数が多すぎます。しばらくしてからお試しください。';
+        case 'auth/network-request-failed': return '通信エラーです。ネットワークを確認してください。';
+        case 'auth/admin-restricted-operation': return '現在、新規登録は受け付けていません。';
+        default: return 'エラーが発生しました（' + e.code + '）';
+    }
+}
+
+function setAuthError(msg) {
+    document.getElementById('auth-error').innerText = msg;
+}
+
+async function doLogin() {
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    setAuthError('');
+    try {
+        await signInWithEmailAndPassword(auth, email, password);
+        document.getElementById('login-password').value = '';
+    } catch (e) {
+        setAuthError(authErrorMessage(e));
+    }
+}
+
+async function doSignup() {
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    setAuthError('');
+    try {
+        await createUserWithEmailAndPassword(auth, email, password);
+        document.getElementById('login-password').value = '';
+    } catch (e) {
+        setAuthError(authErrorMessage(e));
+    }
+}
+
+function doLogout() {
+    if (!confirm("ログアウトしますか？")) return;
+    signOut(auth);
+}
+
+// ログイン状態が変わったとき（起動時も呼ばれる）
+onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    currentCustomerId = null;
+    if (user) {
+        showPage('index-page');
+        updateMigrateButton();
+        renderCustomerList();
+    } else {
+        document.getElementById('customer-list').innerHTML = '';
+        showPage('login-page');
+    }
+});
+
+// 起動時に表示月を今月にしておく
+(function initMonth() {
     const now = new Date();
-    const monthStr = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, '0');
-    document.getElementById('view-month').value = monthStr;
+    document.getElementById('view-month').value =
+        now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, '0');
     updateMonthLabel();
-    renderCustomerList();
-};
+})();
 
 // ---------- 表示月の操作 ----------
 function updateMonthLabel() {
@@ -34,7 +108,6 @@ function updateMonthLabel() {
 }
 
 // 中央の枠を押したときにカレンダー（月選択）を開く
-// （PCのブラウザは入力欄の中央を押しても開かないため、showPicker()で明示的に開く）
 function openMonthPicker() {
     const input = document.getElementById('view-month');
     try {
@@ -76,13 +149,11 @@ function showPage(pageId) {
     window.scrollTo(0, 0);
 }
 
-// 顧客リスト画面へ
 function showIndex() {
     currentCustomerId = null;
     showPage('index-page');
 }
 
-// 登録画面へ（顧客を選択したとき／表示画面から戻るとき）
 function showDetail(id, name) {
     currentCustomerId = id;
     document.querySelectorAll('.customer-title').forEach(el => el.innerText = name + " 様");
@@ -95,7 +166,6 @@ function showDetailPage() {
     showPage('detail-page');
 }
 
-// 表示画面へ
 function showListPage() {
     renderMishuList();
     showPage('list-page');
@@ -110,12 +180,15 @@ function switchTab(tab) {
 }
 
 // ---------- 顧客 ----------
-function renderCustomerList() {
-    const store = db.transaction("customers", "readonly").objectStore("customers");
-    store.getAll().onsuccess = (e) => {
+async function renderCustomerList() {
+    try {
+        const snap = await getDocs(userCol("customers"));
+        const customers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        customers.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
         const list = document.getElementById('customer-list');
         list.innerHTML = '';
-        e.target.result.forEach(customer => {
+        customers.forEach(customer => {
             const div = document.createElement('div');
             div.className = 'list-item';
 
@@ -133,116 +206,201 @@ function renderCustomerList() {
             div.appendChild(delBtn);
             list.appendChild(div);
         });
-    };
+    } catch (e) { handleError(e); }
 }
 
-function addCustomer() {
+async function addCustomer() {
     const input = document.getElementById('new-customer-name');
     const name = input.value.trim();
     if (!name) return;
-    const tx = db.transaction("customers", "readwrite");
-    tx.objectStore("customers").add({ name });
-    tx.oncomplete = () => { input.value = ''; renderCustomerList(); };
+    try {
+        await addDoc(userCol("customers"), { name, createdAt: Date.now() });
+        input.value = '';
+        renderCustomerList();
+    } catch (e) { handleError(e); }
 }
 
-function deleteCustomer(id) {
+async function deleteCustomer(id) {
     if (!confirm("本当に削除してもいいですか？\n全データが消去されます。")) return;
-    const tx = db.transaction(["customers", "mishuData"], "readwrite");
-    tx.objectStore("customers").delete(id);
-    const index = tx.objectStore("mishuData").index("customerId");
-    index.openCursor(IDBKeyRange.only(id)).onsuccess = (e) => {
-        const cursor = e.target.result;
-        if (cursor) { cursor.delete(); cursor.continue(); }
-    };
-    tx.oncomplete = renderCustomerList;
+    try {
+        const snap = await getDocs(query(userCol("mishuData"), where("customerId", "==", id)));
+        const refs = snap.docs.map(d => d.ref);
+        for (let i = 0; i < refs.length; i += 400) {
+            const batch = writeBatch(db);
+            refs.slice(i, i + 400).forEach(r => batch.delete(r));
+            await batch.commit();
+        }
+        await deleteDoc(userDoc("customers", id));
+        renderCustomerList();
+    } catch (e) { handleError(e); }
 }
 
 // ---------- 未収データ ----------
-function addMishuData() {
+async function addMishuData() {
     const date = document.getElementById('mishu-date').value;
     const type = document.getElementById('mishu-type').value;
     const amount = parseInt(document.getElementById('mishu-amount').value);
 
     if (!date || isNaN(amount)) return alert("正しく入力してください");
 
-    const tx = db.transaction("mishuData", "readwrite");
-    tx.objectStore("mishuData").add({
-        customerId: currentCustomerId,
-        date: date,
-        type: type,
-        amount: amount,
-        checked: (type === 'collect') // 回収として登録した場合は最初からチェックありにする
-    });
-    tx.oncomplete = () => {
-        document.getElementById('mishu-amount').value = '';
-        renderMishuList(); // 登録画面のサマリーも更新される
-        alert("登録しました");
-    };
-}
-
-function renderMishuList() {
-    if (currentCustomerId === null) return;
-    const selectedMonth = document.getElementById('view-month').value;
-    const tx = db.transaction("mishuData", "readonly");
-    const index = tx.objectStore("mishuData").index("customerId");
-    const req = index.getAll(IDBKeyRange.only(currentCustomerId));
-
-    req.onsuccess = () => {
-        const tbody = document.getElementById('mishu-table-body');
-        tbody.innerHTML = '';
-
-        let totalSale = 0;
-        let totalCollect = 0;
-
-        req.result.forEach(data => {
-            if (data.type === 'sale') {
-                totalSale += data.amount;
-                if (data.checked) totalCollect += data.amount;
-            } else if (data.type === 'collect') {
-                totalCollect += data.amount;
-            }
-
-            const isForSaleTab = (data.type === 'sale' && !data.checked);
-            const isForCollectTab = (data.type === 'collect' || (data.type === 'sale' && data.checked));
-
-            if (data.date.startsWith(selectedMonth)) {
-                if ((currentTab === 'sale' && isForSaleTab) || (currentTab === 'collect' && isForCollectTab)) {
-                    const tr = document.createElement('tr');
-                    if (data.checked) tr.className = 'row-checked';
-                    tr.innerHTML = `
-                        <td><input type="checkbox" ${data.checked ? 'checked' : ''} onchange="toggleCheck(${data.id}, this.checked)"></td>
-                        <td>${data.date}</td>
-                        <td>¥${data.amount.toLocaleString()}</td>
-                        <td><button class="delete-btn" onclick="deleteMishuRecord(${data.id})">削除</button></td>
-                    `;
-                    tbody.appendChild(tr);
-                }
-            }
+    try {
+        await addDoc(userCol("mishuData"), {
+            customerId: currentCustomerId,
+            date: date,
+            type: type,
+            amount: amount,
+            checked: (type === 'collect') // 回収として登録した場合は最初からチェックありにする
         });
-
-        const balance = totalSale - totalCollect;
-        const setAll = (cls, text) =>
-            document.querySelectorAll('.' + cls).forEach(el => el.innerText = text);
-        setAll('total-sale', `¥${totalSale.toLocaleString()}`);
-        setAll('total-collect', `¥${totalCollect.toLocaleString()}`);
-        setAll('total-balance', `¥${(balance < 0 ? 0 : balance).toLocaleString()}`);
-    };
+        document.getElementById('mishu-amount').value = '';
+        await renderMishuList(); // 登録画面のサマリーも更新される
+        alert("登録しました");
+    } catch (e) { handleError(e); }
 }
 
-function toggleCheck(id, isChecked) {
-    const tx = db.transaction("mishuData", "readwrite");
-    const store = tx.objectStore("mishuData");
-    store.get(id).onsuccess = (e) => {
-        const data = e.target.result;
-        data.checked = isChecked;
-        store.put(data);
-    };
-    tx.oncomplete = renderMishuList;
+async function renderMishuList() {
+    if (currentCustomerId === null) return;
+    const customerId = currentCustomerId;
+    const selectedMonth = document.getElementById('view-month').value;
+
+    let records;
+    try {
+        const snap = await getDocs(query(userCol("mishuData"), where("customerId", "==", customerId)));
+        records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (e) { return handleError(e); }
+
+    if (customerId !== currentCustomerId) return; // 取得中に顧客が切り替わった場合は無視
+
+    records.sort((a, b) => a.date.localeCompare(b.date));
+
+    const tbody = document.getElementById('mishu-table-body');
+    tbody.innerHTML = '';
+
+    let totalSale = 0;
+    let totalCollect = 0;
+
+    records.forEach(data => {
+        if (data.type === 'sale') {
+            totalSale += data.amount;
+            if (data.checked) totalCollect += data.amount;
+        } else if (data.type === 'collect') {
+            totalCollect += data.amount;
+        }
+
+        const isForSaleTab = (data.type === 'sale' && !data.checked);
+        const isForCollectTab = (data.type === 'collect' || (data.type === 'sale' && data.checked));
+
+        if (data.date.startsWith(selectedMonth)) {
+            if ((currentTab === 'sale' && isForSaleTab) || (currentTab === 'collect' && isForCollectTab)) {
+                const tr = document.createElement('tr');
+                if (data.checked) tr.className = 'row-checked';
+                tr.innerHTML = `
+                    <td><input type="checkbox" ${data.checked ? 'checked' : ''} onchange="toggleCheck('${data.id}', this.checked)"></td>
+                    <td>${data.date}</td>
+                    <td>¥${data.amount.toLocaleString()}</td>
+                    <td><button class="delete-btn" onclick="deleteMishuRecord('${data.id}')">削除</button></td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+    });
+
+    const balance = totalSale - totalCollect;
+    const setAll = (cls, text) =>
+        document.querySelectorAll('.' + cls).forEach(el => el.innerText = text);
+    setAll('total-sale', `¥${totalSale.toLocaleString()}`);
+    setAll('total-collect', `¥${totalCollect.toLocaleString()}`);
+    setAll('total-balance', `¥${(balance < 0 ? 0 : balance).toLocaleString()}`);
 }
 
-function deleteMishuRecord(id) {
+async function toggleCheck(id, isChecked) {
+    try {
+        await updateDoc(userDoc("mishuData", id), { checked: isChecked });
+        renderMishuList();
+    } catch (e) { handleError(e); }
+}
+
+async function deleteMishuRecord(id) {
     if (!confirm("このデータを削除しますか？")) return;
-    const tx = db.transaction("mishuData", "readwrite");
-    tx.objectStore("mishuData").delete(id);
-    tx.oncomplete = renderMishuList;
+    try {
+        await deleteDoc(userDoc("mishuData", id));
+        renderMishuList();
+    } catch (e) { handleError(e); }
 }
+
+// ---------- この端末の既存データ（IndexedDB）をクラウドへ移行 ----------
+function migratedKey() { return 'migrated_' + currentUser.uid; }
+
+function updateMigrateButton() {
+    const btn = document.getElementById('migrate-btn');
+    let done = false;
+    try { done = !!localStorage.getItem(migratedKey()); } catch (e) {}
+    btn.style.display = done ? 'none' : 'block';
+}
+
+function readLocalDb() {
+    return new Promise((resolve, reject) => {
+        let notExist = false;
+        const req = indexedDB.open("MishuManagementDB");
+        req.onupgradeneeded = () => { notExist = true; req.transaction.abort(); }; // 旧DBが無い場合は作らない
+        req.onerror = () => { notExist ? resolve({ customers: [], records: [] }) : reject(req.error); };
+        req.onsuccess = () => {
+            const ldb = req.result;
+            if (!ldb.objectStoreNames.contains("customers") || !ldb.objectStoreNames.contains("mishuData")) {
+                ldb.close();
+                return resolve({ customers: [], records: [] });
+            }
+            const out = { customers: [], records: [] };
+            const tx = ldb.transaction(["customers", "mishuData"], "readonly");
+            tx.objectStore("customers").getAll().onsuccess = (e) => { out.customers = e.target.result; };
+            tx.objectStore("mishuData").getAll().onsuccess = (e) => { out.records = e.target.result; };
+            tx.oncomplete = () => { ldb.close(); resolve(out); };
+            tx.onerror = () => { ldb.close(); reject(tx.error); };
+        };
+    });
+}
+
+async function migrateLocalData() {
+    try {
+        const { customers, records } = await readLocalDb();
+        if (customers.length === 0) {
+            alert("この端末に移行できるデータはありませんでした。");
+            return;
+        }
+        if (!confirm(`この端末の顧客${customers.length}件・データ${records.length}件をクラウドに移行します。\n※2回実行すると重複して登録されます。よろしいですか？`)) return;
+
+        const idMap = {}; // 旧ID → 新ID
+        for (const c of customers) {
+            const ref = await addDoc(userCol("customers"), { name: c.name, createdAt: Date.now() + c.id });
+            idMap[c.id] = ref.id;
+        }
+
+        const valid = records.filter(r => idMap[r.customerId]);
+        for (let i = 0; i < valid.length; i += 400) {
+            const batch = writeBatch(db);
+            valid.slice(i, i + 400).forEach(r => {
+                batch.set(doc(userCol("mishuData")), {
+                    customerId: idMap[r.customerId],
+                    date: r.date,
+                    type: r.type,
+                    amount: r.amount,
+                    checked: !!r.checked
+                });
+            });
+            await batch.commit();
+        }
+
+        try { localStorage.setItem(migratedKey(), '1'); } catch (e) {}
+        updateMigrateButton();
+        renderCustomerList();
+        alert("移行が完了しました。");
+    } catch (e) { handleError(e); }
+}
+
+// HTMLの onclick="..." から呼べるように公開
+Object.assign(window, {
+    doLogin, doSignup, doLogout, migrateLocalData,
+    showIndex, showDetailPage, showListPage,
+    addCustomer, addMishuData, switchTab,
+    changeMonth, openMonthPicker, onMonthInputChange,
+    toggleCheck, deleteMishuRecord
+});
